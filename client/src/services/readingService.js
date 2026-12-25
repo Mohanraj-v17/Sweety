@@ -33,3 +33,8 @@ export async function deleteReading(id) {
   const { data } = await api.delete(`/readings/${id}`);
   return data;
 }
+
+export async function importReadingsBulk(readings) {
+  const { data } = await api.post('/readings/import', { readings });
+  return data.data;
+}

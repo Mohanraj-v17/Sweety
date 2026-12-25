@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Plus,
   Filter,
@@ -9,6 +9,7 @@ import {
   Calendar,
   Clock,
   Download,
+  Upload,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import {
   createReading,
   deleteReading,
   fetchPaginatedReadings,
+  importReadingsBulk,
   updateReading,
 } from '../services/readingService';
 import { extractErrorMessage } from '../services/api';
@@ -27,7 +29,10 @@ import {
   getMonthStartString,
   getTodayString,
 } from '../utils/dateHelpers';
-import { exportReadingsToCsv } from '../utils/exportHelpers';
+import {
+  exportReadingsToCsv,
+  parseReadingsCsv,
+} from '../utils/exportHelpers';
 import SlotBadge from '../components/SlotBadge';
 import GlucoseStatusBadge from '../components/GlucoseStatusBadge';
 import ReadingModal from '../components/ReadingModal';
@@ -62,6 +67,8 @@ export default function ReadingsPage() {
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const csvInputRef = useRef(null);
 
   const loadReadings = useCallback(async () => {
     setLoading(true);
@@ -100,6 +107,30 @@ export default function ReadingsPage() {
   useEffect(() => {
     loadReadings();
   }, [loadReadings]);
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key.toLowerCase() !== 'n' || e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+      const tag = document.activeElement?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        document.activeElement?.isContentEditable ||
+        modalOpen ||
+        Boolean(deleteTarget)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      setEditingReading(null);
+      setModalOpen(true);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalOpen, deleteTarget]);
 
   const handleOpenAdd = () => {
     setEditingReading(null);
@@ -152,6 +183,35 @@ export default function ReadingsPage() {
     }
   };
 
+  const handleImportCsvFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setImporting(true);
+    try {
+      const text = await file.text();
+      const parsedRows = parseReadingsCsv(text);
+      if (parsedRows.length === 0) {
+        toast.error(
+          'No valid rows found. CSV should have Date, Time Slot, and Glucose columns.'
+        );
+        return;
+      }
+      const result = await importReadingsBulk(parsedRows);
+      toast.success(
+        `Imported ${result.importedCount} reading(s)${
+          result.skippedCount > 0 ? ` (${result.skippedCount} skipped)` : ''
+        }`
+      );
+      await loadReadings();
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Failed to import CSV readings.'));
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const hasFilters = Boolean(dateFilter || slotFilter || quickRange !== 'all');
   const clearFilters = () => {
     setDateFilter('');
@@ -166,46 +226,65 @@ export default function ReadingsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-ink tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
             Blood Glucose Readings
           </h1>
-          <p className="mt-1 text-sm text-ink-muted">
+          <p className="mt-1 text-sm text-slate-500">
             Log, filter, and export your daily glucose records (up to 4 slots per
             day)
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+          <input
+            ref={csvInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            onChange={handleImportCsvFile}
+            className="hidden"
+            aria-label="Upload readings CSV"
+          />
+          <button
+            type="button"
+            onClick={() => csvInputRef.current?.click()}
+            disabled={importing}
+            title="Upload CSV (Date, Time Slot, Glucose, Note)"
+            className="h-11 px-4 rounded-[14px] border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition-colors inline-flex items-center gap-2 disabled:opacity-60"
+          >
+            <Upload className="h-4 w-4 text-slate-500" />
+            {importing ? 'Importing...' : 'Import CSV'}
+          </button>
           {readings.length > 0 && (
             <button
               type="button"
               onClick={handleExportCsv}
-              className="h-11 px-4 rounded-[14px] border border-[#E2E2EE] bg-white hover:bg-[#F8F9FC] text-ink text-sm font-semibold transition-colors inline-flex items-center gap-2"
+              className="h-11 px-4 rounded-[14px] border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition-colors inline-flex items-center gap-2"
             >
-              <Download className="h-4 w-4 text-ink-muted" />
+              <Download className="h-4 w-4 text-slate-500" />
               Export CSV
             </button>
           )}
           <button
             type="button"
             onClick={handleOpenAdd}
-            className="h-11 px-5 rounded-[14px] bg-lavender-500 hover:bg-lavender-600 text-white text-sm font-semibold transition-all shadow-sm hover:shadow-card-hover inline-flex items-center justify-center gap-2"
+            title="Add Reading (Press N)"
+            className="h-11 px-5 rounded-[14px] bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition-all shadow-sm inline-flex items-center justify-center gap-2"
           >
             <Plus className="h-4 w-4" />
             Add Reading
+            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-bold rounded bg-teal-700/80 text-teal-100">
+              N
+            </kbd>
           </button>
         </div>
       </div>
 
-      {/* Filters Card */}
       <section
         aria-label="Filter readings"
-        className="bg-white rounded-[18px] border border-[#ECECF4] shadow-card p-4 sm:p-5 space-y-4"
+        className="bg-white rounded-[18px] border border-slate-200/80 shadow-card p-4 sm:p-5 space-y-4"
       >
-        {/* Friendly Quick Range Chips */}
         <div className="flex flex-wrap items-center gap-2">
           {QUICK_RANGES.map((range) => {
             const active = !dateFilter && quickRange === range.id;
@@ -220,8 +299,8 @@ export default function ReadingsPage() {
                 }}
                 className={`h-8 px-3.5 rounded-full text-xs font-semibold transition-colors ${
                   active
-                    ? 'bg-lavender-500 text-white shadow-sm'
-                    : 'bg-[#F4F5FA] text-ink-muted hover:text-ink hover:bg-[#EAEBF4]'
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70'
                 }`}
               >
                 {range.label}
@@ -234,13 +313,13 @@ export default function ReadingsPage() {
           <div>
             <label
               htmlFor="filter-date"
-              className="block text-xs font-semibold uppercase tracking-wider text-ink-muted mb-1.5"
+              className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5"
             >
               Specific Date
             </label>
             <div className="relative">
               <Calendar
-                className="h-4 w-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -252,7 +331,7 @@ export default function ReadingsPage() {
                   setDateFilter(e.target.value);
                   setPage(1);
                 }}
-                className="w-full h-10 pl-10 pr-3 rounded-[12px] border border-[#E2E2EE] text-sm font-medium text-ink bg-white focus:outline-none focus:border-lavender-500 focus:ring-2 focus:ring-lavender-500/20"
+                className="w-full h-10 pl-10 pr-3 rounded-[12px] border border-slate-200 text-sm font-medium text-slate-900 bg-white focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
               />
             </div>
           </div>
@@ -260,13 +339,13 @@ export default function ReadingsPage() {
           <div>
             <label
               htmlFor="filter-slot"
-              className="block text-xs font-semibold uppercase tracking-wider text-ink-muted mb-1.5"
+              className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5"
             >
               Filter by Time Slot
             </label>
             <div className="relative">
               <Clock
-                className="h-4 w-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <select
@@ -276,7 +355,7 @@ export default function ReadingsPage() {
                   setSlotFilter(e.target.value);
                   setPage(1);
                 }}
-                className="w-full h-10 pl-10 pr-8 rounded-[12px] border border-[#E2E2EE] text-sm font-medium text-ink bg-white focus:outline-none focus:border-lavender-500 focus:ring-2 focus:ring-lavender-500/20"
+                className="w-full h-10 pl-10 pr-8 rounded-[12px] border border-slate-200 text-sm font-medium text-slate-900 bg-white focus:outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20"
               >
                 <option value="">All Time Slots</option>
                 {TIME_SLOTS.map((slot) => (
@@ -289,11 +368,11 @@ export default function ReadingsPage() {
           </div>
 
           <div className="sm:col-span-2 lg:col-span-2 flex flex-wrap items-center justify-between lg:justify-end gap-3">
-            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-              <Filter className="h-3.5 w-3.5 text-lavender-500" />
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+              <Filter className="h-3.5 w-3.5 text-teal-600" />
               <span>
-                Showing <strong className="text-ink">{readings.length}</strong>{' '}
-                of <strong className="text-ink">{pagination.total}</strong>{' '}
+                Showing <strong className="text-slate-900">{readings.length}</strong>{' '}
+                of <strong className="text-slate-900">{pagination.total}</strong>{' '}
                 reading{pagination.total === 1 ? '' : 's'}
               </span>
             </div>
@@ -302,7 +381,7 @@ export default function ReadingsPage() {
               <button
                 type="button"
                 onClick={clearFilters}
-                className="h-10 px-4 rounded-[12px] border border-[#E2E2EE] bg-white hover:bg-[#F8F9FC] text-xs font-semibold text-ink-muted hover:text-ink transition-colors inline-flex items-center gap-1.5"
+                className="h-10 px-4 rounded-[12px] border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors inline-flex items-center gap-1.5"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Clear Filters
@@ -312,11 +391,10 @@ export default function ReadingsPage() {
         </div>
       </section>
 
-      {/* Readings Table / Cards */}
       {loading ? (
         <TableSkeleton rows={6} />
       ) : (
-        <div className="bg-white rounded-[18px] border border-[#ECECF4] shadow-card overflow-hidden">
+        <div className="bg-white rounded-[18px] border border-slate-200/80 shadow-card overflow-hidden">
           {readings.length === 0 ? (
             <EmptyState
               icon={Droplets}
@@ -335,44 +413,46 @@ export default function ReadingsPage() {
             />
           ) : (
             <>
-              {/* Desktop & Tablet Table */}
-              <div className="hidden sm:block overflow-x-auto">
+              <div className="hidden sm:block overflow-x-auto lg:max-h-[calc(100vh-330px)] lg:overflow-y-auto">
                 <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#FAFBFD] border-b border-[#F0F0F7]">
-                      <th className="py-3.5 px-6 text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                  <thead className="sticky top-0 z-10 bg-slate-50">
+                    <tr className="bg-slate-50/70 border-b border-slate-100">
+                      <th className="py-3.5 px-6 text-xs font-semibold uppercase tracking-wider text-slate-400">
                         Date
                       </th>
-                      <th className="py-3.5 px-6 text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                      <th className="py-3.5 px-6 text-xs font-semibold uppercase tracking-wider text-slate-400">
                         Time Slot
                       </th>
-                      <th className="py-3.5 px-6 text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                      <th className="py-3.5 px-6 text-xs font-semibold uppercase tracking-wider text-slate-400">
                         Glucose Value
                       </th>
-                      <th className="py-3.5 px-6 text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+                      <th className="py-3.5 px-6 text-xs font-semibold uppercase tracking-wider text-slate-400">
                         Status
                       </th>
-                      <th className="py-3.5 px-6 text-xs font-semibold uppercase tracking-wider text-ink-subtle text-right">
+                      <th className="py-3.5 px-6 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                        Context Note
+                      </th>
+                      <th className="py-3.5 px-6 text-xs font-semibold uppercase tracking-wider text-slate-400 text-right">
                         Actions
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#F2F2F8]">
+                  <tbody className="divide-y divide-slate-100">
                     {readings.map((reading) => (
                       <tr
                         key={reading.id}
-                        className="hover:bg-[#FAFBFD] transition-colors"
+                        className="hover:bg-slate-50/70 transition-colors"
                       >
-                        <td className="py-4 px-6 text-sm font-medium text-ink tabular-nums whitespace-nowrap">
+                        <td className="py-4 px-6 text-sm font-medium text-slate-900 tabular-nums whitespace-nowrap">
                           {formatReadableDate(reading.date)}
                         </td>
                         <td className="py-4 px-6 whitespace-nowrap">
                           <SlotBadge slot={reading.slot} />
                         </td>
                         <td className="py-4 px-6 whitespace-nowrap">
-                          <span className="text-sm font-bold text-ink tabular-nums">
+                          <span className="text-sm font-bold text-slate-900 tabular-nums">
                             {reading.value}{' '}
-                            <span className="text-xs font-medium text-ink-muted">
+                            <span className="text-xs font-medium text-slate-500">
                               mg/dL
                             </span>
                           </span>
@@ -383,13 +463,16 @@ export default function ReadingsPage() {
                             slot={reading.slot}
                           />
                         </td>
+                        <td className="py-4 px-6 text-xs text-slate-500 max-w-[200px] truncate">
+                          {reading.note || '—'}
+                        </td>
                         <td className="py-4 px-6 text-right whitespace-nowrap">
                           <div className="inline-flex items-center justify-end gap-1.5">
                             <button
                               type="button"
                               onClick={() => handleOpenEdit(reading)}
                               aria-label={`Edit reading on ${reading.date}`}
-                              className="h-8 w-8 rounded-[9px] inline-flex items-center justify-center text-ink-muted hover:text-lavender-600 hover:bg-lavender-50 transition-colors"
+                              className="h-8 w-8 rounded-[9px] inline-flex items-center justify-center text-slate-500 hover:text-teal-700 hover:bg-teal-50 transition-colors"
                             >
                               <Pencil className="h-4 w-4" />
                             </button>
@@ -397,7 +480,7 @@ export default function ReadingsPage() {
                               type="button"
                               onClick={() => setDeleteTarget(reading)}
                               aria-label={`Delete reading on ${reading.date}`}
-                              className="h-8 w-8 rounded-[9px] inline-flex items-center justify-center text-ink-muted hover:text-coral-600 hover:bg-coral-50 transition-colors"
+                              className="h-8 w-8 rounded-[9px] inline-flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -409,8 +492,7 @@ export default function ReadingsPage() {
                 </table>
               </div>
 
-              {/* Mobile Cards */}
-              <div className="sm:hidden divide-y divide-[#F2F2F8]">
+              <div className="sm:hidden divide-y divide-slate-100">
                 {readings.map((reading) => (
                   <div
                     key={reading.id}
@@ -424,13 +506,18 @@ export default function ReadingsPage() {
                           slot={reading.slot}
                         />
                       </div>
-                      <p className="text-base font-bold text-ink tabular-nums">
+                      <p className="text-base font-bold text-slate-900 tabular-nums">
                         {reading.value}{' '}
-                        <span className="text-xs font-medium text-ink-muted">
+                        <span className="text-xs font-medium text-slate-500">
                           mg/dL
                         </span>
                       </p>
-                      <p className="text-xs text-ink-muted tabular-nums">
+                      {reading.note && (
+                        <p className="text-xs text-slate-600 truncate">
+                          {reading.note}
+                        </p>
+                      )}
+                      <p className="text-xs text-slate-400 tabular-nums">
                         {formatReadableDate(reading.date)}
                       </p>
                     </div>
@@ -439,7 +526,7 @@ export default function ReadingsPage() {
                         type="button"
                         onClick={() => handleOpenEdit(reading)}
                         aria-label={`Edit reading on ${reading.date}`}
-                        className="h-9 w-9 rounded-[10px] inline-flex items-center justify-center text-ink-muted hover:text-lavender-600 hover:bg-lavender-50"
+                        className="h-9 w-9 rounded-[10px] inline-flex items-center justify-center text-slate-500 hover:text-teal-700 hover:bg-teal-50"
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
@@ -447,7 +534,7 @@ export default function ReadingsPage() {
                         type="button"
                         onClick={() => setDeleteTarget(reading)}
                         aria-label={`Delete reading on ${reading.date}`}
-                        className="h-9 w-9 rounded-[10px] inline-flex items-center justify-center text-ink-muted hover:text-coral-600 hover:bg-coral-50"
+                        className="h-9 w-9 rounded-[10px] inline-flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-50"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -457,17 +544,17 @@ export default function ReadingsPage() {
               </div>
 
               {pagination.totalPages > 1 && (
-                <div className="px-4 sm:px-6 py-3.5 border-t border-[#F0F0F7] bg-[#FAFBFD] flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs font-medium text-ink-muted">
-                    Page <strong className="text-ink">{pagination.page}</strong> of{' '}
-                    <strong className="text-ink">{pagination.totalPages}</strong>
+                <div className="px-4 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs font-medium text-slate-500">
+                    Page <strong className="text-slate-900">{pagination.page}</strong> of{' '}
+                    <strong className="text-slate-900">{pagination.totalPages}</strong>
                   </p>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       disabled={pagination.page <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      className="h-9 px-3 rounded-[10px] border border-[#E2E2EE] bg-white hover:bg-[#F8F9FC] text-xs font-semibold text-ink disabled:opacity-45 inline-flex items-center gap-1 transition-colors"
+                      className="h-9 px-3 rounded-[10px] border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 disabled:opacity-45 inline-flex items-center gap-1 transition-colors"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
                       Previous
@@ -478,7 +565,7 @@ export default function ReadingsPage() {
                       onClick={() =>
                         setPage((p) => Math.min(pagination.totalPages, p + 1))
                       }
-                      className="h-9 px-3 rounded-[10px] border border-[#E2E2EE] bg-white hover:bg-[#F8F9FC] text-xs font-semibold text-ink disabled:opacity-45 inline-flex items-center gap-1 transition-colors"
+                      className="h-9 px-3 rounded-[10px] border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 disabled:opacity-45 inline-flex items-center gap-1 transition-colors"
                     >
                       Next
                       <ChevronRight className="h-3.5 w-3.5" />

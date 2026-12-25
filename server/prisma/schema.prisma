@@ -7,6 +7,11 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum Role {
+  PATIENT
+  DOCTOR
+}
+
 enum TimeSlot {
   MORNING_FASTING
   AFTER_BREAKFAST
@@ -15,14 +20,25 @@ enum TimeSlot {
 }
 
 model User {
-  id        String    @id @default(cuid())
-  name      String    @db.VarChar(100)
-  email     String    @unique @db.VarChar(255)
-  password  String
-  readings  Reading[]
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  id                  String        @id @default(cuid())
+  name                String        @db.VarChar(100)
+  email               String        @unique @db.VarChar(255)
+  password            String
+  role                Role          @default(PATIENT)
+  doctorId            String?
+  doctor              User?         @relation("DoctorPatients", fields: [doctorId], references: [id], onDelete: SetNull)
+  patients            User[]        @relation("DoctorPatients")
+  fastingTargetMin    Int           @default(70)
+  fastingTargetMax    Int           @default(100)
+  postMealTargetMax   Int           @default(140)
+  readings            Reading[]
+  reminderLogs        ReminderLog[]
+  writtenDoctorNotes  DoctorNote[]  @relation("DoctorWrittenNotes")
+  receivedDoctorNotes DoctorNote[]  @relation("PatientReceivedNotes")
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
 
+  @@index([doctorId])
   @@map("users")
 }
 
@@ -33,10 +49,38 @@ model Reading {
   date      DateTime @db.Date
   slot      TimeSlot
   value     Int
+  note      String?  @db.VarChar(160)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([userId, date, slot])
   @@index([userId, date])
   @@map("readings")
+}
+
+model ReminderLog {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date          DateTime @db.Date
+  readingsCount Int
+  message       String   @db.VarChar(255)
+  channel       String   @default("bullmq") @db.VarChar(40)
+  createdAt     DateTime @default(now())
+
+  @@index([userId, date])
+  @@map("reminder_logs")
+}
+
+model DoctorNote {
+  id        String   @id @default(cuid())
+  doctorId  String
+  patientId String
+  doctor    User     @relation("DoctorWrittenNotes", fields: [doctorId], references: [id], onDelete: Cascade)
+  patient   User     @relation("PatientReceivedNotes", fields: [patientId], references: [id], onDelete: Cascade)
+  message   String   @db.VarChar(300)
+  createdAt DateTime @default(now())
+
+  @@index([patientId, createdAt])
+  @@map("doctor_notes")
 }

@@ -37,8 +37,22 @@ function parseWholeGlucoseValue(rawValue) {
   return { value: parsed };
 }
 
+function parseNote(rawNote) {
+  if (rawNote === undefined || rawNote === null) {
+    return { note: null };
+  }
+  if (typeof rawNote !== 'string') {
+    return { error: 'Note must be text.' };
+  }
+  const trimmed = rawNote.trim();
+  if (trimmed.length > 160) {
+    return { error: 'Note must not exceed 160 characters.' };
+  }
+  return { note: trimmed || null };
+}
+
 function validateCreateReading(req, res, next) {
-  const { date, slot, value } = req.body || {};
+  const { date, slot, value, note } = req.body || {};
   const errors = {};
 
   if (!date || !isValidDateString(date)) {
@@ -57,6 +71,11 @@ function validateCreateReading(req, res, next) {
     errors.value = parsedValue.error;
   }
 
+  const parsedNote = parseNote(note);
+  if (parsedNote.error) {
+    errors.note = parsedNote.error;
+  }
+
   if (Object.keys(errors).length > 0) {
     return next(new AppError('Validation failed', 400, errors));
   }
@@ -65,19 +84,20 @@ function validateCreateReading(req, res, next) {
     date,
     slot,
     value: parsedValue.value,
+    note: parsedNote.note,
   };
 
   return next();
 }
 
 function validateUpdateReading(req, res, next) {
-  const { date, slot, value } = req.body || {};
+  const { date, slot, value, note } = req.body || {};
   const errors = {};
   const validated = {};
 
-  if (date === undefined && slot === undefined && value === undefined) {
+  if (date === undefined && slot === undefined && value === undefined && note === undefined) {
     return next(
-      new AppError('At least one field (date, slot, or value) must be provided.', 400)
+      new AppError('At least one field (date, slot, value, or note) must be provided.', 400)
     );
   }
 
@@ -106,6 +126,15 @@ function validateUpdateReading(req, res, next) {
       errors.value = parsedValue.error;
     } else {
       validated.value = parsedValue.value;
+    }
+  }
+
+  if (note !== undefined) {
+    const parsedNote = parseNote(note);
+    if (parsedNote.error) {
+      errors.note = parsedNote.error;
+    } else {
+      validated.note = parsedNote.note;
     }
   }
 

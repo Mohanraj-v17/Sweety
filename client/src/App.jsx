@@ -8,7 +8,9 @@ import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
 import ReadingsPage from './pages/ReadingsPage';
 import ReportsPage from './pages/ReportsPage';
+import InsightsPage from './pages/InsightsPage';
 import SettingsPage from './pages/SettingsPage';
+import DoctorDashboardPage from './pages/DoctorDashboardPage';
 
 export default function App() {
   return (
@@ -20,7 +22,7 @@ export default function App() {
             duration: 3500,
             style: {
               borderRadius: '14px',
-              background: '#24243A',
+              background: '#0F172A',
               color: '#FFFFFF',
               fontSize: '13px',
               fontWeight: '500',
@@ -28,14 +30,14 @@ export default function App() {
             },
             success: {
               iconTheme: {
-                primary: '#D8F5E8',
-                secondary: '#1D8F5E',
+                primary: '#D1FAE5',
+                secondary: '#059669',
               },
             },
             error: {
               iconTheme: {
-                primary: '#FF8F87',
-                secondary: '#FFFFFF',
+                primary: '#FFE4E6',
+                secondary: '#E11D48',
               },
             },
           }}
@@ -52,9 +54,46 @@ export default function App() {
               </ProtectedRoute>
             }
           >
-            <Route index element={<DashboardPage />} />
-            <Route path="readings" element={<ReadingsPage />} />
-            <Route path="reports" element={<ReportsPage />} />
+            <Route
+              index
+              element={
+                <ProtectedRoute allowedRoles={['PATIENT']}>
+                  <DashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="readings"
+              element={
+                <ProtectedRoute allowedRoles={['PATIENT']}>
+                  <ReadingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="insights"
+              element={
+                <ProtectedRoute allowedRoles={['PATIENT']}>
+                  <InsightsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="reports"
+              element={
+                <ProtectedRoute allowedRoles={['PATIENT']}>
+                  <ReportsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="doctor"
+              element={
+                <ProtectedRoute allowedRoles={['DOCTOR']}>
+                  <DoctorDashboardPage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
 

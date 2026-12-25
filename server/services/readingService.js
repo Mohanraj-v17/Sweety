@@ -1,7 +1,10 @@
 const prisma = require('../utils/prisma');
 const AppError = require('../utils/AppError');
 const {
+  TIME_SLOTS,
   SLOT_LABELS,
+  isValidDateString,
+  isFutureDate,
   parseDateOnly,
   formatDateOnly,
 } = require('../utils/dateUtils');
@@ -9,6 +12,7 @@ const {
   formatReading,
   sortReadingsChronologically,
 } = require('../utils/readingFormatter');
+const { invalidateUserReportCache } = require('../utils/cache');
 
 function duplicateSlotMessage(slot) {
   const label = SLOT_LABELS[slot] || slot;
@@ -16,7 +20,7 @@ function duplicateSlotMessage(slot) {
   return `You already have ${article} ${label} reading for this date.`;
 }
 
-async function createReading(userId, { date, slot, value }) {
+async function createReading(userId, { date, slot, value, note = null }) {
   const dateObj = parseDateOnly(date);
 
   try {
@@ -44,10 +48,12 @@ async function createReading(userId, { date, slot, value }) {
           date: dateObj,
           slot,
           value,
+          note,
         },
       });
     });
 
+    await invalidateUserReportCache(userId);
     return formatReading(reading);
   } catch (err) {
     if (err instanceof AppError) {
@@ -152,6 +158,7 @@ async function updateReading(userId, readingId, updates) {
   const targetDateObj = parseDateOnly(targetDateStr);
   const targetSlot = updates.slot || existing.slot;
   const targetValue = updates.value !== undefined ? updates.value : existing.value;
+  const targetNote = updates.note !== undefined ? updates.note : existing.note;
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
@@ -181,10 +188,12 @@ async function updateReading(userId, readingId, updates) {
           date: targetDateObj,
           slot: targetSlot,
           value: targetValue,
+          note: targetNote,
         },
       });
     });
 
+    await invalidateUserReportCache(userId);
     return formatReading(updated);
   } catch (err) {
     if (err instanceof AppError) {
@@ -216,7 +225,72 @@ async function deleteReading(userId, readingId) {
     where: { id: readingId },
   });
 
+  await invalidateUserReportCache(userId);
   return { id: readingId };
+}
+
+function normalizeImportSlot(rawSlot) {
+  const s = String(rawSlot || '').trim();
+  if (TIME_SLOTS.includes(s)) return s;
+  const lower = s.toLowerCase();
+  if (/(morning|fasting)/i.test(lower)) return 'MORNING_FASTING';
+  if (/(breakfast)/i.test(lower)) return 'AFTER_BREAKFAST';
+  if (/(lunch)/i.test(lower)) return 'AFTER_LUNCH';
+  if (/(dinner|supper)/i.test(lower)) return 'AFTER_DINNER';
+  return null;
+}
+
+async function importReadingsBulk(userId, rows) {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    throw new AppError('Please provide at least one reading row to import.', 400);
+  }
+  if (rows.length > 100) {
+    throw new AppError('Bulk import supports up to 100 rows per upload.', 400);
+  }
+
+  const imported = [];
+  const skipped = [];
+
+  for (let idx = 0; idx < rows.length; idx += 1) {
+    const row = rows[idx] || {};
+    const rowNum = idx + 1;
+    const date = String(row.date || '').trim();
+    const slot = normalizeImportSlot(row.slot);
+    const valueNum = Number(row.value);
+    const note = row.note ? String(row.note).trim().slice(0, 160) : null;
+
+    if (!isValidDateString(date) || isFutureDate(date)) {
+      skipped.push({ row: rowNum, reason: 'Invalid or future date' });
+      continue;
+    }
+    if (!slot) {
+      skipped.push({ row: rowNum, reason: 'Unrecognized time slot' });
+      continue;
+    }
+    if (!Number.isInteger(valueNum) || valueNum < 40 || valueNum > 600) {
+      skipped.push({ row: rowNum, reason: 'Value must be an integer 40-600' });
+      continue;
+    }
+
+    try {
+      const created = await createReading(userId, {
+        date,
+        slot,
+        value: valueNum,
+        note: note || null,
+      });
+      imported.push(created);
+    } catch (err) {
+      skipped.push({ row: rowNum, reason: err.message || 'Duplicate or daily limit' });
+    }
+  }
+
+  return {
+    importedCount: imported.length,
+    skippedCount: skipped.length,
+    imported,
+    skipped: skipped.slice(0, 15),
+  };
 }
 
 module.exports = {
@@ -225,4 +299,5 @@ module.exports = {
   getReadingById,
   updateReading,
   deleteReading,
+  importReadingsBulk,
 };

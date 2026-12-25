@@ -80,10 +80,27 @@ async function deleteReading(req, res, next) {
   }
 }
 
+async function importReadings(req, res, next) {
+  try {
+    const result = await readingService.importReadingsBulk(
+      req.user.id,
+      req.body?.readings
+    );
+    return res.status(200).json({
+      success: true,
+      message: `Imported ${result.importedCount} reading(s).`,
+      data: result,
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   createReading,
   getReadings,
   getReadingById,
   updateReading,
   deleteReading,
+  importReadings,
 };

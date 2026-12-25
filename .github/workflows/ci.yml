@@ -1,0 +1,114 @@
+name: Sweety CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  server-tests:
+    name: Backend API Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./server
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install server dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Run Vitest + Supertest suite
+        run: npm test
+
+  client-tests-and-build:
+    name: Frontend RTL Tests & Vite Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./client
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        run: npm ci
+
+      - name: Run React Testing Library tests
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
+
+  e2e-playwright:
+    name: End-to-End Browser Tests (Playwright)
+    runs-on: ubuntu-latest
+    needs: [server-tests, client-tests-and-build]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_password
+          POSTGRES_DB: sweety_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm run install:all
+
+      - name: Setup DB & seed demo accounts
+        working-directory: ./server
+        env:
+          DATABASE_URL: postgresql://postgres:postgres_password@localhost:5432/sweety_db?schema=public
+        run: |
+          npx prisma generate
+          npx prisma db push
+          npm run prisma:seed
+
+      - name: Install Playwright Chromium
+        working-directory: ./client
+        run: npx playwright install --with-deps chromium
+
+      - name: Start API & Frontend and run Playwright E2E
+        env:
+          DATABASE_URL: postgresql://postgres:postgres_password@localhost:5432/sweety_db?schema=public
+          JWT_SECRET: ci_test_jwt_secret_key
+          CLIENT_URL: http://localhost:5173
+          VITE_API_URL: http://localhost:5000/api
+        run: |
+          npm run dev &
+          npx --yes wait-on http://localhost:5173 http://localhost:5000/api/health
+          cd client && npm run test:e2e

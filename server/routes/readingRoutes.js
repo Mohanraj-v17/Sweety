@@ -12,6 +12,7 @@ const router = express.Router();
 router.use(authenticate);
 
 router.post('/', validateCreateReading, readingController.createReading);
+router.post('/import', readingController.importReadings);
 router.get('/', validateReadingQuery, readingController.getReadings);
 router.get('/:id', readingController.getReadingById);
 router.put('/:id', validateUpdateReading, readingController.updateReading);

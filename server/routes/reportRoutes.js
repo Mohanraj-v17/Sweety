@@ -14,5 +14,6 @@ router.get(
   reportController.getMonthToDateReport
 );
 router.get('/monthly', validateReportQuery, reportController.getMonthlyReport);
+router.get('/insights', validateReportQuery, reportController.getInsightsReport);
 
 module.exports = router;

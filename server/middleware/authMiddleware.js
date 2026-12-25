@@ -31,6 +31,8 @@ async function authenticate(req, res, next) {
         id: true,
         name: true,
         email: true,
+        role: true,
+        doctorId: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -47,6 +49,18 @@ async function authenticate(req, res, next) {
   }
 }
 
+function requireRole(...allowedRoles) {
+  return (req, res, next) => {
+    if (!req.user || !allowedRoles.includes(req.user.role)) {
+      return next(
+        new AppError('You do not have permission to access this resource.', 403)
+      );
+    }
+    return next();
+  };
+}
+
 module.exports = {
   authenticate,
+  requireRole,
 };

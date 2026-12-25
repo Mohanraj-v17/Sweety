@@ -5,8 +5,8 @@
 @layer base {
   html {
     font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
-    color: #24243A;
-    background-color: #F8F9FC;
+    color: #0F172A;
+    background-color: #F4F7FA;
   }
 
   body {
@@ -21,7 +21,6 @@
   }
 }
 
-/* Subtle custom scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -32,10 +31,16 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D8D8E8;
+  background: #CBD5E1;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #B8B8D0;
+  background: #94A3B8;
+}
+
+@media print {
+  body {
+    background: #FFFFFF !important;
+  }
 }

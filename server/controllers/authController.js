@@ -69,10 +69,36 @@ async function changePassword(req, res, next) {
   }
 }
 
+async function getDoctors(req, res, next) {
+  try {
+    const doctors = await authService.listDoctors();
+    return res.status(200).json({
+      success: true,
+      data: { doctors },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function getCareNotes(req, res, next) {
+  try {
+    const notes = await authService.getPatientCareNotes(req.user.id);
+    return res.status(200).json({
+      success: true,
+      data: { notes },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   register,
   login,
   me,
   updateProfile,
   changePassword,
+  getDoctors,
+  getCareNotes,
 };

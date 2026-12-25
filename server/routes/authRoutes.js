@@ -20,5 +20,7 @@ router.put(
   validateChangePassword,
   authController.changePassword
 );
+router.get('/doctors', authenticate, authController.getDoctors);
+router.get('/care-notes', authenticate, authController.getCareNotes);
 
 module.exports = router;

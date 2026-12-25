@@ -24,3 +24,13 @@ export async function changePassword(payload) {
   const { data } = await api.put('/auth/password', payload);
   return data;
 }
+
+export async function fetchDoctors() {
+  const { data } = await api.get('/auth/doctors');
+  return data.data.doctors;
+}
+
+export async function fetchCareNotes() {
+  const { data } = await api.get('/auth/care-notes');
+  return data.data.notes;
+}

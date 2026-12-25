@@ -19,14 +19,17 @@ function CustomTooltip({ active, payload }) {
   const status = getGlucoseStatus(item.value, item.slot);
 
   return (
-    <div className="bg-white rounded-[14px] border border-[#ECECF4] shadow-modal px-4 py-3 text-left">
-      <p className="text-xs font-semibold text-ink-muted">{item.slotLabel}</p>
+    <div className="bg-white rounded-[14px] border border-slate-200 shadow-modal px-4 py-3 text-left max-w-[220px]">
+      <p className="text-xs font-semibold text-slate-500">{item.slotLabel}</p>
       <div className="mt-1 flex items-baseline gap-1.5">
-        <span className="text-lg font-bold text-ink tabular-nums">
+        <span className="text-lg font-bold text-slate-900 tabular-nums">
           {item.value}
         </span>
-        <span className="text-xs font-medium text-ink-subtle">mg/dL</span>
+        <span className="text-xs font-medium text-slate-400">mg/dL</span>
       </div>
+      {item.note && (
+        <p className="mt-1 text-[11px] text-slate-500 truncate">{item.note}</p>
+      )}
       <span
         className={`mt-1.5 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${status.pillClass}`}
       >
@@ -39,13 +42,13 @@ function CustomTooltip({ active, payload }) {
 export default function GlucoseChart({ readings = [], onAddClick }) {
   if (!readings || readings.length === 0) {
     return (
-      <div className="bg-white rounded-[18px] border border-[#ECECF4] p-6 shadow-card">
+      <div className="bg-white rounded-[18px] border border-slate-200/80 p-6 shadow-card h-full flex flex-col justify-between">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
           <div>
-            <h2 className="text-base font-bold text-ink">
+            <h2 className="text-base font-bold text-slate-900">
               Today&apos;s Glucose Overview
             </h2>
-            <p className="text-xs text-ink-muted mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               Daily time-slot readings in mg/dL
             </p>
           </div>
@@ -67,18 +70,18 @@ export default function GlucoseChart({ readings = [], onAddClick }) {
       ...r,
       shortLabel: meta.shortLabel || r.slot,
       slotLabel: meta.label || r.slotLabel || r.slot,
-      color: meta.color || '#8175E5',
+      color: meta.color || '#0D9488',
     };
   });
 
   return (
-    <div className="bg-white rounded-[18px] border border-[#ECECF4] p-5 sm:p-6 shadow-card">
+    <div className="bg-white rounded-[18px] border border-slate-200/80 p-5 sm:p-6 shadow-card h-full flex flex-col justify-between">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
         <div>
-          <h2 className="text-base font-bold text-ink">
+          <h2 className="text-base font-bold text-slate-900">
             Today&apos;s Glucose Overview
           </h2>
-          <p className="text-xs text-ink-muted mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             Readings across daily meal slots (mg/dL)
           </p>
         </div>
@@ -91,7 +94,7 @@ export default function GlucoseChart({ readings = [], onAddClick }) {
                 style={{ backgroundColor: slot.color }}
                 aria-hidden="true"
               />
-              <span className="text-xs font-medium text-ink-muted">
+              <span className="text-xs font-medium text-slate-500">
                 {slot.shortLabel}
               </span>
             </div>
@@ -99,7 +102,7 @@ export default function GlucoseChart({ readings = [], onAddClick }) {
         </div>
       </div>
 
-      <div className="h-[270px] w-full min-w-0">
+      <div className="h-[235px] w-full min-w-0">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={chartData}
@@ -109,13 +112,13 @@ export default function GlucoseChart({ readings = [], onAddClick }) {
             <CartesianGrid
               strokeDasharray="4 4"
               vertical={false}
-              stroke="#EFEFF6"
+              stroke="#E2E8F0"
             />
             <XAxis
               dataKey="shortLabel"
               axisLine={false}
               tickLine={false}
-              tick={{ fill: '#646482', fontSize: 12, fontWeight: 500 }}
+              tick={{ fill: '#475569', fontSize: 12, fontWeight: 500 }}
               dy={6}
             />
             <YAxis
@@ -123,16 +126,16 @@ export default function GlucoseChart({ readings = [], onAddClick }) {
               domain={[40, 'auto']}
               axisLine={false}
               tickLine={false}
-              tick={{ fill: '#9393AE', fontSize: 12, fontWeight: 500 }}
+              tick={{ fill: '#94A3B8', fontSize: 12, fontWeight: 500 }}
             />
             <Tooltip
               content={<CustomTooltip />}
-              cursor={{ fill: '#F4F3FD', opacity: 0.55 }}
+              cursor={{ fill: '#F0FDFA', opacity: 0.7 }}
             />
             <ReferenceLine
               y={140}
-              stroke="#D8F5E8"
-              strokeWidth={2}
+              stroke="#10B981"
+              strokeWidth={1.5}
               strokeDasharray="4 4"
             />
             <Bar dataKey="value" radius={[10, 10, 4, 4]} maxBarSize={56}>

@@ -9,6 +9,7 @@ function formatReading(reading) {
     slot: reading.slot,
     slotLabel: SLOT_LABELS[reading.slot] || reading.slot,
     value: reading.value,
+    note: reading.note || null,
     createdAt: reading.createdAt,
     updatedAt: reading.updatedAt,
   };
